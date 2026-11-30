@@ -151,8 +151,21 @@ async function getFont(){
   return e.font;
 }
 
+var tok=0,tmr=null;
+function later(){clearTimeout(tmr);msg("Calculando…");tmr=setTimeout(render,350)}
+function tick(){return new Promise(function(r){setTimeout(r,20)})}
+function uniteAll(a){
+  while(a.length>1){
+    var n=[];
+    for(var i=0;i<a.length;i+=2){n.push(i+1<a.length?a[i].unite(a[i+1],{insert:false}):a[i])}
+    a=n;
+  }
+  return a[0];
+}
 async function render(){
+  var my=++tok;
   var font=await getFont();
+  if(my!==tok)return;
   if(!font){$("prev").innerHTML='<p style="color:#666;margin:8px">Subí una tipografía para empezar.</p>';svgOut="";return}
   var size=(+$("size").value||200)*ppu(),ls=+$("ls").value||0,lh=+$("lh").value||1.2;
   var lines=$("txt").value.split("\n"),parts=[];
@@ -167,11 +180,10 @@ async function render(){
   var d;
   if($("weld").checked){
     msg("Soldando…");
-    var res=null;
-    parts.forEach(function(p){
-      var c=new paper.CompoundPath(p);
-      res=res?res.unite(c,{insert:false}):c;
-    });
+    await tick();
+    if(my!==tok)return;
+    var res=uniteAll(parts.map(function(p){return new paper.CompoundPath({pathData:p,insert:false})}));
+    if(my!==tok)return;
     d=res.pathData;
     var b=res.bounds;
     msg("Listo: "+parts.length+" letras unidas en 1 curva.");
@@ -205,9 +217,9 @@ $("unit").addEventListener("change",function(){
   $("size").value=+((+$("size").value||0)*ppu(curUnit)/ppu(nu)).toFixed(3);
   curUnit=nu;$("sizeLbl").textContent="Tamaño ("+nu+")";save();render();
 });
-["dpi","units"].forEach(function(id){$(id).addEventListener("input",function(){save();render()})});
+["dpi","units"].forEach(function(id){$(id).addEventListener("input",function(){save();later()})});
 
-["txt","size","ls","lh","weld","fsel"].forEach(function(id){$(id).addEventListener("input",render)});
+["txt","size","ls","lh","weld","fsel"].forEach(function(id){$(id).addEventListener("input",later)});
 $("dl").addEventListener("click",function(){
   if(!svgOut)return;
   var a=document.createElement("a");
