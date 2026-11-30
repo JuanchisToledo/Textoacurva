@@ -45,8 +45,8 @@ input[type=file]{display:none}
 </div>
 <div class="btns">
 <label class="btn" for="file" style="margin:0;color:var(--ink)">Subir fuentes (.ttf .otf .woff)</label>
-<input id="file" type="file" accept=".ttf,.otf,.woff" multiple>
-<button id="local" type="button">Usar fuentes de mi PC</button>
+<input id="file" type="file" multiple>
+
 </div>
 <label class="chk"><input id="weld" type="checkbox" checked> Soldar letras superpuestas (unir en una sola curva)</label>
 <div id="msg"></div>
@@ -66,7 +66,9 @@ input[type=file]{display:none}
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)};
-var fonts=[],svgOut="";
+var PRE=[["Pacifico","pacifico"],["Dancing Script","dancing-script"],["Great Vibes","great-vibes"],["Sacramento","sacramento"],["Satisfy","satisfy"],["Lobster","lobster"],["Kaushan Script","kaushan-script"],["Caveat","caveat"],["Playfair Display","playfair-display"],["Montserrat","montserrat"],["Roboto","roboto"],["Bebas Neue","bebas-neue"],["Anton","anton"]];
+ var fonts=PRE.map(function(p){return {name:p[0],url:"https://cdn.jsdelivr.net/fontsource/fonts/"+p[1]+"@latest/latin-400-normal.woff"}}),svgOut="";
+ (function(){var s=$("fsel");s.innerHTML="";fonts.forEach(function(f,i){var o=document.createElement("option");o.value=i;o.textContent=f.name;s.appendChild(o)});s.value=0})();
 paper.setup(new paper.Size(10,10));
 
 function msg(t){$("msg").textContent=t||""}
@@ -93,7 +95,7 @@ $("file").addEventListener("change",function(e){
   e.target.value="";
 });
 
-$("local").addEventListener("click",async function(){
+var lb=$("local");if(lb)lb.addEventListener("click",async function(){
   if(!window.queryLocalFonts){msg("Tu navegador no permite leer fuentes instaladas. Subí el archivo de la fuente.");return}
   try{
     msg("Cargando fuentes…");
@@ -114,7 +116,11 @@ $("local").addEventListener("click",async function(){
 async function getFont(){
   var i=$("fsel").value;if(i==="")return null;
   var e=fonts[+i];
-  if(!e.font){
+  if(!e.font&&e.url){
+    try{msg("Cargando fuente…");var r=await fetch(e.url);if(!r.ok)throw 0;e.font=opentype.parse(await r.arrayBuffer());msg("")}
+    catch(x){msg("No pude cargar esta fuente (sin internet o bloqueada). Subí el archivo.");return null}
+  }
+  if(!e.font&&e.fd){
     try{var b=await e.fd.blob();e.font=opentype.parse(await b.arrayBuffer())}
     catch(x){msg("Esta fuente no se pudo leer. Probá subiendo el archivo.");return null}
   }
