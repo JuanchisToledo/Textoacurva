@@ -27,6 +27,11 @@ input[type=file]{display:none}
 #prev{overflow-x:auto;background:#fff;border-radius:8px;border:1px solid var(--line);padding:8px;min-height:100px}
 #prev svg{max-width:100%;height:auto;display:block;margin:0 auto}
 #msg{font-size:.85rem;color:var(--mut);margin-top:8px}
+details.card>summary{cursor:pointer;font-weight:600;list-style:none}
+details.card>summary::-webkit-details-marker{display:none}
+details.card[open]>summary{margin-bottom:4px}
+#dim{font-size:.9rem;margin-top:10px;font-weight:600}
+.hint{font-size:.8rem;color:var(--mut);margin-top:8px}
 </style>
 </head>
 <body>
@@ -39,7 +44,7 @@ input[type=file]{display:none}
 <textarea id="txt">Hola mundo</textarea>
 <div class="row">
 <div><label for="fsel">Tipografía</label><select id="fsel"><option value="">— Subí una fuente —</option></select></div>
-<div><label for="size">Tamaño (px)</label><input id="size" type="number" value="200" min="10" max="2000"></div>
+<div><label for="size" id="sizeLbl">Tamaño (px)</label><input id="size" type="number" value="200" min="0.1" step="any"></div>
 <div><label for="ls">Espaciado (em)</label><input id="ls" type="number" value="0" step="0.01"></div>
 <div><label for="lh">Interlineado</label><input id="lh" type="number" value="1.2" step="0.05" min="0.5"></div>
 </div>
@@ -52,11 +57,30 @@ input[type=file]{display:none}
 <div id="msg"></div>
 </div>
 
+<details class="card" id="cfg">
+<summary>⚙ Configuración de medidas</summary>
+<div class="row">
+<div><label for="unit">Unidad de medida</label><select id="unit">
+<option value="px">Píxeles (px)</option>
+<option value="mm">Milímetros (mm)</option>
+<option value="cm">Centímetros (cm)</option>
+<option value="in">Pulgadas (in)</option>
+<option value="pt">Puntos (pt)</option>
+<option value="pc">Picas (pc)</option>
+</select></div>
+<div><label for="dpi">Resolución (DPI)</label><input id="dpi" type="number" value="96" min="1" step="any"></div>
+</div>
+<label class="chk"><input id="units" type="checkbox" checked> Incluir la unidad en el SVG (ancho y alto reales)</label>
+<div class="hint">El tamaño de la tipografía se escribe en la unidad elegida. Con 96 DPI se usa el estándar web; con 72 DPI, el de Illustrator. Al cambiar de unidad, el tamaño se convierte solo.</div>
+</details>
+
 <div class="card">
 <div id="prev"></div>
+<div id="dim"></div>
 <div class="btns">
 <button id="dl" class="pri" type="button">Descargar SVG</button>
 <button id="cp" type="button">Copiar código SVG</button>
+<button id="cc" type="button">Copiar curva (para pegar)</button>
 </div>
 </div>
 </main>
@@ -130,7 +154,7 @@ async function getFont(){
 async function render(){
   var font=await getFont();
   if(!font){$("prev").innerHTML='<p style="color:#666;margin:8px">Subí una tipografía para empezar.</p>';svgOut="";return}
-  var size=+$("size").value||200,ls=+$("ls").value||0,lh=+$("lh").value||1.2;
+  var size=(+$("size").value||200)*ppu(),ls=+$("ls").value||0,lh=+$("lh").value||1.2;
   var lines=$("txt").value.split("\n"),parts=[];
   lines.forEach(function(line,i){
     var y=size+i*size*lh;
@@ -163,9 +187,25 @@ async function render(){
 function build(d,x,y,w,h){
   var pad=Math.max(w,h)*0.03+2;
   var vb=[x-pad,y-pad,w+pad*2,h+pad*2].map(function(n){return +n.toFixed(2)}).join(" ");
-  svgOut='<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+vb+'" width="'+(+(w+pad*2).toFixed(2))+'" height="'+(+(h+pad*2).toFixed(2))+'"><path fill="#000" fill-rule="nonzero" d="'+d+'"/></svg>';
+  var u=$("unit").value,k=ppu(),wu=$("units").checked?u:"";
+  var ow=+((w+pad*2)/k).toFixed(3),oh=+((h+pad*2)/k).toFixed(3);
+  svgOut='<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+vb+'" width="'+ow+wu+'" height="'+oh+wu+'"><path fill="#000" fill-rule="nonzero" d="'+d+'"/></svg>';
   $("prev").innerHTML=svgOut;
+  $("dim").textContent="Medida final: "+ow+" × "+oh+" "+u;
 }
+function ppu(u){
+  var dpi=+$("dpi").value||96;
+  return {px:1,pt:dpi/72,pc:dpi/6,mm:dpi/25.4,cm:dpi/2.54,in:dpi}[u||$("unit").value];
+}
+var curUnit="px";
+function save(){try{localStorage.setItem("t2c",JSON.stringify({unit:$("unit").value,dpi:$("dpi").value,units:$("units").checked}))}catch(e){}}
+(function(){try{var c=JSON.parse(localStorage.getItem("t2c")||"null");if(c){$("unit").value=c.unit;$("dpi").value=c.dpi;$("units").checked=c.units;curUnit=c.unit;$("sizeLbl").textContent="Tamaño ("+c.unit+")";$("size").value=+(200/ppu(c.unit)).toFixed(3)}}catch(e){}})();
+$("unit").addEventListener("change",function(){
+  var nu=$("unit").value;
+  $("size").value=+((+$("size").value||0)*ppu(curUnit)/ppu(nu)).toFixed(3);
+  curUnit=nu;$("sizeLbl").textContent="Tamaño ("+nu+")";save();render();
+});
+["dpi","units"].forEach(function(id){$(id).addEventListener("input",function(){save();render()})});
 
 ["txt","size","ls","lh","weld","fsel"].forEach(function(id){$(id).addEventListener("input",render)});
 $("dl").addEventListener("click",function(){
@@ -177,6 +217,24 @@ $("dl").addEventListener("click",function(){
 $("cp").addEventListener("click",function(){
   if(!svgOut)return;
   try{navigator.clipboard.writeText(svgOut).then(function(){msg("Código SVG copiado.")},function(){msg("No se pudo copiar.")})}catch(e){msg("No se pudo copiar.")}
+});
+$("cc").addEventListener("click",function(){
+  if(!svgOut)return;
+  var ok="Curva copiada. Pegala con Ctrl/Cmd+V en tu programa de diseño.";
+  var fail="No se pudo copiar. Usá «Copiar código SVG» o «Descargar SVG».";
+  var h=function(e){e.preventDefault();e.clipboardData.setData("image/svg+xml",svgOut);e.clipboardData.setData("text/plain",svgOut)};
+  var done=false;
+  document.addEventListener("copy",h);
+  try{done=document.execCommand("copy")}catch(e){}
+  document.removeEventListener("copy",h);
+  if(done){msg(ok);return}
+  try{
+    var it={"text/plain":new Blob([svgOut],{type:"text/plain"})};
+    if(window.ClipboardItem&&ClipboardItem.supports&&ClipboardItem.supports("image/svg+xml"))it["image/svg+xml"]=new Blob([svgOut],{type:"image/svg+xml"});
+    navigator.clipboard.write([new ClipboardItem(it)]).then(function(){msg(ok)},function(){msg(fail)});
+  }catch(e){
+    try{navigator.clipboard.writeText(svgOut).then(function(){msg(ok)},function(){msg(fail)})}catch(x){msg(fail)}
+  }
 });
 render();
 })();
